@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Visitor Counter Dashboard - LIVE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.0/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .dashboard-container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        h1 {
+            color: white;
+            margin-bottom: 10px;
+            font-size: 2.8em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .subtitle {
+            color: rgba(255,255,255,0.9);
+            font-size: 1.2em;
+        }
+        
+        .cards-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            text-align: center;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .card-total {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .card-entries {
+            background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+            color: white;
+        }
+        
+        .card-exits {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+        
+        .card-icon {
+            font-size: 2.5em;
+            margin-bottom: 15px;
+        }
+        
+        .card-label {
+            font-size: 1.3em;
+            opacity: 0.9;
+            margin-bottom: 10px;
+        }
+        
+        .card-count {
+            font-size: 4em;
+            font-weight: bold;
+            margin: 15px 0;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            transition: all 0.3s ease;
+        }
+        
+        .card-description {
+            font-size: 0.9em;
+            opacity: 0.8;
+        }
+        
+        .status-bar {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-weight: bold;
+            margin: 0 10px;
+        }
+        
+        .status-connected {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        .status-disconnected {
+            background: #f44336;
+            color: white;
+        }
+        
+        .last-update {
+            color: #666;
+            margin-top: 10px;
+        }
+        
+        .refresh-btn {
+            background: #3742fa;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 25px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: all 0.3s ease;
+        }
+        
+        .refresh-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .refresh-btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .reset-btn {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 25px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 15px;
+            margin-left: 10px;
+            transition: all 0.3s ease;
+        }
+        
+        .reset-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .reset-btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .pulse {
+            animation: pulse 0.5s ease-in-out;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        
+        @media (max-width: 768px) {
+            .cards-container {
+                grid-template-columns: 1fr;
+            }
+            
+            h1 {
+                font-size: 2.2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard-container">
+        <header>
+            <h1>Smart Visitor Counter</h1>
+            <p class="subtitle">Real-time People Tracking</p>
+        </header>
+
+        <main>
+            <div class="cards-container">
+                <div class="card card-total">
+                    <div class="card-icon">👥</div>
+                    <div class="card-label">TOTAL INSIDE</div>
+                    <div class="card-count" id="totalCount">{{ initial_total }}</div>
+                    <div class="card-description">Current people in the area</div>
+                </div>
+                
+                <div class="card card-entries">
+                    <div class="card-icon">🚪 IN</div>
+                    <div class="card-label">TODAY'S ENTRIES</div>
+                    <div class="card-count" id="entryCount">{{ initial_entries }}</div>
+                    <div class="card-description">People entered today</div>
+                </div>
+                
+                <div class="card card-exits">
+                    <div class="card-icon">🚪 OUT</div>
+                    <div class="card-label">TODAY'S EXITS</div>
+                    <div class="card-count" id="exitCount">{{ initial_exits }}</div>
+                    <div class="card-description">People left today</div>
+                </div>
+            </div>
+
+            <div class="status-bar">
+                <div class="status-indicator" id="connectionStatus">🔄 Connecting...</div>
+                <div class="last-update">Last update: <span id="updateTime">-</span></div>
+                <button class="refresh-btn" id="refreshBtn" onclick="manualRefresh()">🔄 Refresh Now</button>
+                <button class="reset-btn" id="resetBtn" onclick="resetAllCounts()">🔄 Reset All to Zero</button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Connect to WebSocket server
+        const socket = io('http://' + window.location.host);
+        
+        // Get DOM elements
+        const totalElement = document.getElementById('totalCount');
+        const entryElement = document.getElementById('entryCount');
+        const exitElement = document.getElementById('exitCount');
+        const statusElement = document.getElementById('connectionStatus');
+        const updateTimeElement = document.getElementById('updateTime');
+        const refreshBtn = document.getElementById('refreshBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        // Track if we have active WebSocket connection
+        let isWebSocketConnected = false;
+        let autoRefreshInterval = null;
+
+        // WebSocket event handlers
+        socket.on('connect', function() {
+            console.log('✅ Connected to server via WebSocket');
+            statusElement.textContent = '🟢 LIVE CONNECTED';
+            statusElement.className = 'status-indicator status-connected';
+            isWebSocketConnected = true;
+            
+            // Stop auto-refresh if it was running
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+                autoRefreshInterval = null;
+                console.log('🔄 Stopped auto-refresh (WebSocket connected)');
+            }
+        });
+
+        socket.on('disconnect', function() {
+            console.log('❌ Disconnected from server');
+            statusElement.textContent = '🔴 DISCONNECTED';
+            statusElement.className = 'status-indicator status-disconnected';
+            isWebSocketConnected = false;
+            
+            // Start auto-refresh as fallback
+            startAutoRefresh();
+        });
+
+        socket.on('connect_error', function(error) {
+            console.log('❌ WebSocket connection error:', error);
+            statusElement.textContent = '🟡 CONNECTION ISSUE - Using Auto-Refresh';
+            statusElement.className = 'status-indicator status-disconnected';
+            isWebSocketConnected = false;
+            
+            // Fallback to auto-refresh if WebSocket fails
+            startAutoRefresh();
+        });
+
+        // Receive real-time counts updates from server
+        socket.on('counts_update', function(data) {
+            console.log('📨 New counts received via WebSocket:', data);
+            updateCounts(data.entries, data.exits, data.total);
+            updateTimeElement.textContent = data.timestamp;
+        });
+
+        // Function to update all counts with animation
+        function updateCounts(entries, exits, total) {
+            updateSingleCount(entryElement, entries);
+            updateSingleCount(exitElement, exits);
+            updateSingleCount(totalElement, total);
+        }
+
+        // Function to update single count with animation
+        function updateSingleCount(element, newCount) {
+            const currentCount = parseInt(element.textContent) || 0;
+            newCount = parseInt(newCount) || 0;
+            
+            if (currentCount !== newCount) {
+                // Add animation
+                element.classList.add('pulse');
+                element.textContent = newCount;
+                
+                // Visual feedback
+                element.style.color = '#ffeb3b';
+                setTimeout(() => {
+                    element.style.color = '';
+                    element.classList.remove('pulse');
+                }, 1000);
+                
+                console.log(`🔄 Count updated: ${element.id} = ${newCount}`);
+            }
+        }
+
+        // Manual refresh function - ONLY called manually or as fallback
+        async function manualRefresh() {
+            refreshBtn.disabled = true;
+            refreshBtn.textContent = '🔄 Refreshing...';
+            
+            try {
+                console.log('🔄 Manual refresh started...');
+                const response = await fetch('/api/v1/current-counts');
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                console.log('📊 Manual refresh data:', data);
+                
+                // Ensure all counts are properly set
+                const entries = data.entries || 0;
+                const exits = data.exits || 0;
+                const total = data.total || 0;
+                
+                updateCounts(entries, exits, total);
+                const now = new Date();
+                updateTimeElement.textContent = now.toLocaleTimeString();
+                
+                console.log('✅ Manual refresh completed successfully');
+                
+            } catch (error) {
+                console.error('❌ Manual refresh failed:', error);
+                statusElement.textContent = '❌ Refresh Failed - Check Console';
+                statusElement.className = 'status-indicator status-disconnected';
+            } finally {
+                refreshBtn.disabled = false;
+                refreshBtn.textContent = '🔄 Refresh Now';
+            }
+        }
+
+        // PERMANENT Reset all counts to zero
+        async function resetAllCounts() {
+            if (!confirm('Are you sure you want to PERMANENTLY reset ALL counts to zero?\n\nThis will reset the counts and all future counts will continue from zero.')) {
+                return;
+            }
+            
+            resetBtn.disabled = true;
+            resetBtn.textContent = '🔄 Resetting...';
+            
+            try {
+                console.log('🔄 PERMANENT reset started...');
+                
+                // Send reset command to server
+                const response = await fetch('/api/v1/reset-counts', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                console.log('✅ PERMANENT reset successful:', data);
+                
+                // Update display immediately with zeros
+                updateCounts(0, 0, 0);
+                const now = new Date();
+                updateTimeElement.textContent = now.toLocaleTimeString();
+                
+                // Show success message
+                statusElement.textContent = '✅ PERMANENT RESET COMPLETE';
+                statusElement.className = 'status-indicator status-connected';
+                
+                console.log('✅ All counts PERMANENTLY reset to zero');
+                
+            } catch (error) {
+                console.error('❌ Reset failed:', error);
+                statusElement.textContent = '❌ Reset Failed - Check Console';
+                statusElement.className = 'status-indicator status-disconnected';
+                alert('Reset failed. Please check console for details.');
+            } finally {
+                resetBtn.disabled = false;
+                resetBtn.textContent = '🔄 Reset All to Zero';
+            }
+        }
+
+        // Auto-refresh fallback - ONLY when WebSocket fails
+        function startAutoRefresh() {
+            if (!autoRefreshInterval) {
+                console.log('🔄 Starting auto-refresh fallback (every 15 seconds)');
+                autoRefreshInterval = setInterval(manualRefresh, 15000); // 15 seconds instead of 5
+            }
+        }
+
+        // Set initial counts from Flask template
+        totalElement.textContent = '{{ initial_total }}';
+        entryElement.textContent = '{{ initial_entries }}';
+        exitElement.textContent = '{{ initial_exits }}';
+        
+        // Set initial timestamp
+        window.addEventListener('load', function() {
+            const now = new Date();
+            updateTimeElement.textContent = now.toLocaleTimeString();
+            console.log('🚀 Dashboard loaded and ready for real-time updates');
+            
+            // Do ONE initial manual refresh to ensure data is current
+            setTimeout(() => {
+                if (!isWebSocketConnected) {
+                    manualRefresh();
+                }
+            }, 1000);
+        });
+
+        // Add keyboard shortcut (F5 to refresh, Ctrl+R to reset)
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'F5') {
+                event.preventDefault();
+                manualRefresh();
+            } else if (event.ctrlKey && event.key === 'r') {
+                event.preventDefault();
+                resetAllCounts();
+            }
+        });
+    </script>
+</body>
+</html>
